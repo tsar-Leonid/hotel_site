@@ -76,8 +76,8 @@ WSGI_APPLICATION = 'hotel_site.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'hotel',        # имя твоей базы
-        'USER': 'hotel_app',
+        'NAME': 'hotel_db',        # имя базы
+        'USER': 'ucetnaazapis',
         'PASSWORD': 'hotel',
         'HOST': 'localhost',
         'PORT': '5432',
@@ -112,3 +112,7 @@ STATIC_URL = 'static/'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+LOGIN_URL = 'login'             # куда посылать незашедшего — на страницу входа
+LOGIN_REDIRECT_URL = 'home'
+LOGOUT_REDIRECT_URL = 'login'
