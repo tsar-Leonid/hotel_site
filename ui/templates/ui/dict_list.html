@@ -1,0 +1,27 @@
+{% extends 'ui/base.html' %}
+{% block содержимое %}
+<h2>{{ cfg.title }}</h2>
+<form method="get" style="margin-top:8px">
+    <input name="q" value="{{ q }}" placeholder="Поиск по названию">
+    <button class="кнопка серая" type="submit">Найти</button>
+</form>
+{% if can_edit %}<a class="кнопка" href="{% url dict_name|add:'_add' %}">Добавить запись</a>{% endif %}
+<table>
+    <tr><th>Код</th>{% for c in cols %}<th>{{ c.1 }}</th>{% endfor %}
+        {% if can_edit %}<th>Действия</th>{% endif %}</tr>
+    {% for row in rows %}
+    <tr>
+        <td>{{ row.id }}</td>
+        {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
+        {% if can_edit %}
+        <td>
+            <a class="кнопка серая малая" href="{% url dict_name|add:'_edit' row.id %}">Изменить</a>
+            <a class="кнопка красная малая" href="{% url dict_name|add:'_delete' row.id %}">Удалить</a>
+        </td>
+        {% endif %}
+    </tr>
+    {% empty %}
+    <tr><td colspan="9">Записей нет</td></tr>
+    {% endfor %}
+</table>
+{% endblock %}

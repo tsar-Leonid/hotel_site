@@ -1,0 +1,62 @@
+{% extends 'ui/base.html' %}
+{% block содержимое %}
+<h2>Отчёты</h2>
+<p class="примечание">Каждый отчёт строится хранимой функцией базы данных (тема 7).</p>
+
+<h3>1. Итоговая стоимость проживания</h3>
+<form method="post">
+    {% csrf_token %}<input type="hidden" name="отчёт" value="1">
+    <label>Номер проживания</label><input name="проживание" placeholder="например, 1">
+    <button class="кнопка" type="submit">Построить</button>
+</form>
+
+<h3>2. Выручка гостиницы за период</h3>
+<form method="post">
+    {% csrf_token %}<input type="hidden" name="отчёт" value="2">
+    <label>Гостиница</label>
+    <select name="отель">{% for h in hotels %}<option value="{{ h.id }}">{{ h.name }}</option>{% endfor %}</select>
+    <label>С</label><input name="с" type="date" value="{{ today }}">
+    <label>По</label><input name="по" type="date" value="{{ today }}">
+    <button class="кнопка" type="submit">Построить</button>
+</form>
+
+<h3>3. Брони клиента</h3>
+<form method="post">
+    {% csrf_token %}<input type="hidden" name="отчёт" value="3">
+    <label>Клиент</label>
+    <select name="клиент">{% for c in clients %}<option value="{{ c.id }}">{{ c.last_name }} {{ c.first_name }}</option>{% endfor %}</select>
+    <button class="кнопка" type="submit">Построить</button>
+</form>
+
+<h3>4. Дорогие проживания за период</h3>
+<form method="post">
+    {% csrf_token %}<input type="hidden" name="отчёт" value="4">
+    <label>Минимальная стоимость</label><input name="сумма" value="100000">
+    <label>С</label><input name="с" type="date" value="{{ today }}">
+    <label>По</label><input name="по" type="date" value="{{ today }}">
+    <button class="кнопка" type="submit">Построить</button>
+</form>
+
+<h3>5. Первый свободный номер</h3>
+<form method="post">
+    {% csrf_token %}<input type="hidden" name="отчёт" value="5">
+    <label>Категория</label>
+    <select name="категория">{% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+    <label>Заезд</label><input name="с" type="date" value="{{ today }}">
+    <label>Выезд</label><input name="по" type="date" value="{{ today }}">
+    <button class="кнопка" type="submit">Построить</button>
+</form>
+
+{% if error %}<div class="сообщение-ошибка">{{ error }}</div>{% endif %}
+{% if result %}
+<h3>Результат</h3>
+<table>
+    <tr>{% for h in result.headers %}<th>{{ h }}</th>{% endfor %}</tr>
+    {% for r in result.rows %}
+    <tr>{% for v in r %}<td>{% if v == None %}—{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>
+    {% empty %}
+    <tr><td colspan="{{ result.headers|length }}">Данных нет</td></tr>
+    {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends 'ui/base.html' %}
+{% block содержимое %}
+<h2>{{ cfg.title }} — {% if pk %}изменение записи{% else %}новая запись{% endif %}</h2>
+<form method="post">
+    {% csrf_token %}
+    {% for name, label, kind, val in fitems %}
+    <label>{{ label }}</label>
+    {% if kind == 'date' %}
+        <input name="{{ name }}" type="date" value="{{ val }}">
+    {% else %}
+        <input name="{{ name }}" value="{{ val }}">
+    {% endif %}
+    {% endfor %}
+    <br><br>
+    <button class="кнопка" type="submit">Сохранить</button>
+    <a class="кнопка серая" href="{% url dict_name %}">Отмена</a>
+</form>
+{% endblock %}

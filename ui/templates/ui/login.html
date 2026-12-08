@@ -1,0 +1,13 @@
+{% extends 'ui/base.html' %}
+{% block содержимое %}
+<h2>Вход в систему</h2>
+<form method="post">
+    {% csrf_token %}
+    <label>Логин</label>
+    <input name="логин" autofocus>
+    <label>Пароль</label>
+    <input name="пароль" type="password">
+    <br><br>
+    <button class="кнопка" type="submit">Войти</button>
+</form>
+{% endblock %}

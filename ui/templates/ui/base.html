@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Гостиничная система</title>
+<style>
+  body { margin:0; font-family: Arial, sans-serif; background:#f5f5f5; color:#212121; }
+  .шапка { background:#1976d2; color:#fff; padding:14px 24px; }
+  .шапка h1 { margin:0; font-size:20px; font-weight:normal; }
+  .меню { background:#1565c0; padding:8px 24px; }
+  .меню a { color:#fff; text-decoration:none; margin-right:18px; font-size:14px; }
+  .меню a:hover { text-decoration:underline; }
+  .содержимое { max-width:960px; margin:20px auto; background:#fff;
+               border:1px solid #e0e0e0; border-radius:4px; padding:20px 24px; }
+  table { border-collapse:collapse; width:100%; margin-top:12px; }
+  th, td { border:1px solid #e0e0e0; padding:6px 10px; font-size:14px; text-align:left; }
+  th { background:#eeeeee; }
+  .кнопка { display:inline-block; background:#1976d2; color:#fff; border:none;
+            padding:8px 16px; font-size:14px; border-radius:4px; cursor:pointer;
+            text-decoration:none; margin:4px 4px 4px 0; }
+  .кнопка.серая { background:#757575; }
+  .кнопка.красная { background:#c62828; }
+  .кнопка:hover { opacity:.92; }
+  .сообщение-ок { background:#e8f5e9; border:1px solid #66bb6a; padding:10px; margin-bottom:12px; }
+  .сообщение-ошибка { background:#ffebee; border:1px solid #e57373; padding:10px; margin-bottom:12px; }
+  label { display:block; margin-top:10px; font-size:14px; }
+  input, select { padding:6px; font-size:14px; width:260px; box-sizing:border-box; }
+  .карточки { display:flex; flex-wrap:wrap; gap:14px; margin-top:14px; }
+  .карточка { border:1px solid #e0e0e0; border-radius:4px; padding:14px 18px;
+              background:#fafafa; width:270px; }
+  .карточка h3 { margin:0 0 8px; font-size:15px; }
+  .примечание { font-size:13px; color:#757575; }
+  .малая { font-size:12px; padding:4px 10px; }
+</style>
+</head>
+<body>
+<div class="шапка"><h1>Гостиничная система</h1></div>
+{% if user.is_authenticated %}
+<div class="меню">
+    <a href="{% url 'home' %}">Главная</a>
+    <a href="{% url 'search' %}">Поиск</a>
+    <a href="{% url 'stays' %}">Заселение</a>
+    <a href="{% url 'rooms' %}">Номера гостиницы</a>
+    <a href="{% url 'reports' %}">Отчёты</a>
+    {% if user.is_staff %}
+    <a href="{% url 'hotels' %}">Гостиницы</a>
+    <a href="{% url 'categories' %}">Категории</a>
+    <a href="{% url 'services' %}">Услуги</a>
+    <a href="{% url 'clients' %}">Клиенты</a>
+    {% endif %}
+    <span style="float:right">Вы вошли как: {{ user.username }}
+        (<a style="color:#fff" href="{% url 'logout' %}">Выход</a>)</span>
+</div>
+{% endif %}
+<div class="содержимое">
+    {% if messages %}
+        {% for m in messages %}
+            <div class="{% if m.tags == 'success' %}сообщение-ок{% else %}сообщение-ошибка{% endif %}">{{ m }}</div>
+        {% endfor %}
+    {% endif %}
+    {% block содержимое %}{% endblock %}
+</div>
+</body>
+</html>

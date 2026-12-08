@@ -1,0 +1,25 @@
+{% extends 'ui/base.html' %}
+{% block содержимое %}
+<h2>Номера гостиницы</h2>
+<p class="примечание">Выберите гостиницу — ниже появятся её номера (связь «один ко многим»).</p>
+<form method="get">
+    <label>Гостиница</label>
+    <select name="отель">
+        {% for h in hotels %}
+        <option value="{{ h.id }}" {% if h.id == hotel_id %}selected{% endif %}>{{ h.name }}</option>
+        {% endfor %}
+    </select>
+    <button class="кнопка" type="submit">Показать</button>
+</form>
+{% if rows %}
+<table>
+    <tr><th>Номер</th><th>Этаж</th><th>Мест</th><th>Категория</th><th>Цена за ночь</th><th>Проживаний всего</th></tr>
+    {% for r in rows %}
+    <tr><td>{{ r.0 }}</td><td>{{ r.1 }}</td><td>{{ r.2 }}</td><td>{{ r.3 }}</td>
+        <td>{{ r.4 }} руб.</td><td>{{ r.5 }}</td></tr>
+    {% endfor %}
+</table>
+{% elif hotel_id %}
+<p>Номеров у этой гостиницы нет.</p>
+{% endif %}
+{% endblock %}

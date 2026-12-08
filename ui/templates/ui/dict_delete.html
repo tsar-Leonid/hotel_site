@@ -1,0 +1,10 @@
+{% extends 'ui/base.html' %}
+{% block содержимое %}
+<h2>{{ cfg.title }} — удаление записи</h2>
+<p>Удалить запись «{{ name }}» (код {{ pk }})?</p>
+<form method="post">
+    {% csrf_token %}
+    <button class="кнопка красная" type="submit">Да, удалить</button>
+    <a class="кнопка серая" href="{% url dict_name %}">Отмена</a>
+</form>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends 'ui/base.html' %}
+{% block содержимое %}
+<h2>Изменение проживания</h2>
+<p class="примечание">Изменение идёт через представление v_stays_manage:
+обновляются сразу обе таблицы — бронь и проживание.</p>
+<form method="post">
+    {% csrf_token %}
+    <label>Дата заезда</label><input name="заезд" type="date" value="{{ obj.check_in|date:'Y-m-d' }}">
+    <label>Дата выезда</label><input name="выезд" type="date" value="{% if obj.check_out %}{{ obj.check_out|date:'Y-m-d' }}{% endif %}">
+    <label>Статус оплаты</label>
+    <select name="оплата">
+        <option {% if obj.payment_status == 'Не оплачено' %}selected{% endif %}>Не оплачено</option>
+        <option {% if obj.payment_status == 'Частично оплачено' %}selected{% endif %}>Частично оплачено</option>
+        <option {% if obj.payment_status == 'Оплачено' %}selected{% endif %}>Оплачено</option>
+    </select>
+    <br><br>
+    <button class="кнопка" type="submit">Сохранить</button>
+    <a class="кнопка серая" href="{% url 'stays' %}">Отмена</a>
+</form>
+{% endblock %}

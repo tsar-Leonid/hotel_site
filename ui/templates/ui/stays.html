@@ -1,0 +1,49 @@
+{% extends 'ui/base.html' %}
+{% block содержимое %}
+<h2>Заселение</h2>
+<p class="примечание">Данные вводятся через представление базы данных v_stays_manage:
+одна операция создаёт и бронь, и проживание (работают триггеры базы).</p>
+
+<h3>Оформить заселение</h3>
+<form method="post">
+    {% csrf_token %}
+    <label>Клиент</label>
+    <select name="клиент">{% for c in clients %}<option value="{{ c.id }}">{{ c.last_name }} {{ c.first_name }}</option>{% endfor %}</select>
+    <label>Категория номера</label>
+    <select name="категория">{% for c in categories %}<option value="{{ c.id }}">{{ c.name }} ({{ c.price }} руб.)</option>{% endfor %}</select>
+    <label>Номер</label>
+    <select name="номер">{% for r in rooms %}<option value="{{ r.id }}">№ {{ r.room_number }}</option>{% endfor %}</select>
+    <label>Дата заезда</label><input name="заезд" type="date" value="{{ today }}">
+    <label>Дата выезда</label><input name="выезд" type="date" value="{{ today }}">
+    <label>Гостей</label><input name="гостей" value="1">
+    <label>Статус оплаты</label>
+    <select name="оплата"><option>Не оплачено</option><option>Частично оплачено</option><option>Оплачено</option></select>
+    <br><br>
+    <button class="кнопка" type="submit">Заселить</button>
+</form>
+
+<h3>Текущие проживания (последние 50)</h3>
+<form method="get" style="margin-top:8px">
+    <input name="q" value="{{ q }}" placeholder="Поиск по фамилии клиента">
+    <button class="кнопка серая" type="submit">Найти</button>
+</form>
+<table>
+    <tr><th>Проживание</th><th>Клиент</th><th>Гостиничный номер</th><th>Категория</th>
+        <th>Заезд</th><th>Выезд</th><th>Оплата</th><th>Действия</th></tr>
+    {% for s in rows %}
+    <tr>
+        <td>{{ s.stay_id }}</td><td>{{ s.client_name }}</td><td>{{ s.room_number }}</td>
+        <td>{{ s.category_name }}</td><td>{{ s.check_in }}</td><td>{{ s.check_out|default:'—' }}</td>
+        <td>{{ s.payment_status }}</td>
+        <td>
+            <a class="кнопка серая малая" href="{% url 'stay_edit' s.booking_id %}">Изменить</a>
+            <form method="post" action="{% url 'stay_delete' s.booking_id %}" style="display:inline">
+                {% csrf_token %}<button class="кнопка красная малая" type="submit">Удалить</button>
+            </form>
+        </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="8">Проживаний нет</td></tr>
+    {% endfor %}
+</table>
+{% endblock %}
