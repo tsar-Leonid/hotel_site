@@ -21,6 +21,11 @@
 </form>
 
 <h3>3. Брони клиента</h3>
+<form method="get" style="margin-bottom:4px">
+    <label>Найти в списке:</label>
+    <input name="клиент_поиск" value="{{ client_q }}" placeholder="Фамилия или имя клиента">
+    <button class="кнопка" type="submit">Отфильтровать список</button>
+</form>
 <form method="post">
     {% csrf_token %}<input type="hidden" name="отчёт" value="3">
     <label>Клиент</label>

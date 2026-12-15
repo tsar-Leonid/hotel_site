@@ -1,10 +1,13 @@
-# Все представления (контроллеры) приложения.
-# Защита от SQL-инъекций: пользовательский ввод никогда не склеивается
-# со строкой запроса — только параметризованные запросы (%s).
+"""
+Все представления (контроллеры) приложения.
+Защита от SQL-инъекций: пользовательский ввод никогда не склеивается
+со строкой запроса — только параметризованные запросы (%s).
+"""
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import connection
+from django.db.models import Q
 from django.shortcuts import render, redirect
 from decimal import Decimal, InvalidOperation
 from datetime import date, datetime
@@ -12,13 +15,13 @@ from datetime import date, datetime
 from .models import Hotel, RoomCategory, Service, Client, Room, StaysManage
 
 
-# ---------- Вход и выход ----------
+# Вход и выход
 def login_view(request):
-    if request.method == 'POST':                     # нажали «Войти»
+    if request.method == 'POST':
         user = authenticate(request,
                             username=request.POST.get('логин', ''),
                             password=request.POST.get('пароль', ''))
-        if user is not None:                         # логин/пароль верные
+        if user is not None:
             login(request, user)
             return redirect('home')
         messages.error(request, 'Неверный логин или пароль')
@@ -31,7 +34,7 @@ def logout_view(request):
 
 
 def admin_required(view):
-    """Обёртка: страница доступна только администратору."""
+    """Декоратор: страница доступна только администратору."""
     def wrapper(request, *args, **kwargs):
         if not request.user.is_staff:
             messages.error(request, 'Доступно только администратору')
@@ -40,12 +43,12 @@ def admin_required(view):
     return wrapper
 
 
-@login_required                                   # только для вошедших
+@login_required
 def home(request):
     return render(request, 'ui/home.html')
 
 
-# ---------- Справочники ----------
+# Справочники (создание, просмотр, изменение, удаление)
 DICTS = {
     'hotels': {
         'title': 'Гостиницы',
@@ -93,23 +96,26 @@ def _dict_cols(cfg, is_admin):
 def dict_list(request, dict_name):
     cfg = DICTS[dict_name]
     cols = _dict_cols(cfg, request.user.is_staff)
+    rows = []
     q = request.GET.get('q', '').strip()
-    with connection.cursor() as cur:               # прямой запрос к базе
+    with connection.cursor() as cur:
         if q:
             like = '%' + q + '%'
-            cur.execute(f"SELECT id FROM {cfg['table']} "
+            cur.execute(f"SELECT id, {cfg['search']} FROM {cfg['table']} "
                         f"WHERE {cfg['search']}::text ILIKE %s ORDER BY id LIMIT 200", [like])
         else:
-            cur.execute(f"SELECT id FROM {cfg['table']} ORDER BY id LIMIT 200")
-        ids = [r[0] for r in cur.fetchall()]
+            cur.execute(f"SELECT id, {cfg['search']} FROM {cfg['table']} ORDER BY id LIMIT 200")
+        ids = [(r[0], r[1]) for r in cur.fetchall()]
+    # строки готовим к выводу: заранее собираем видимые ячейки
     model = {'hotels': Hotel, 'categories': RoomCategory,
              'services': Service, 'clients': Client}[dict_name]
-    found = {o.id: o for o in model.objects.filter(id__in=ids)}
+    found = {o.id: o for o in model.objects.filter(id__in=[i for i, _ in ids])}
     rows = []
-    for i in ids:                                  # готовим строки к выводу
+    for i, _ in ids:
         o = found.get(i)
         if o:
-            rows.append({'id': o.id, 'cells': [getattr(o, c[0]) for c in cols]})
+            rows.append({'id': o.id,
+                         'cells': [getattr(o, c[0]) for c in cols]})
     return render(request, 'ui/dict_list.html', {
         'cfg': cfg, 'cols': cols, 'rows': rows, 'dict_name': dict_name,
         'q': q, 'can_edit': request.user.is_staff,
@@ -117,7 +123,7 @@ def dict_list(request, dict_name):
 
 
 def _convert(kind, value, label, errors):
-    """Проверка значения формы по типу поля (защита от неверных данных)."""
+    """Преобразование значения формы по типу поля (защита от неверных данных)."""
     value = (value or '').strip()
     if not value:
         errors.append(f'Поле «{label}» не заполнено')
@@ -140,14 +146,15 @@ def _convert(kind, value, label, errors):
 def dict_form(request, dict_name, pk=None):
     cfg = DICTS[dict_name]
     values = {n: '' for n, _, _ in cfg['fields']}
-    if pk:                                         # изменение: читаем текущие значения
+    if pk:  # изменение: читаем текущие значения
         with connection.cursor() as cur:
             cur.execute(f'SELECT * FROM {cfg["table"]} WHERE id = %s', [pk])
             row = cur.fetchone()
         if not row:
             messages.error(request, 'Запись не найдена')
             return redirect(dict_name)
-        cur_values = dict(zip([d[0] for d in cur.description], row))
+        cols = [d[0] for d in cur.description]
+        cur_values = dict(zip(cols, row))
         values = {n: ('' if cur_values[n] is None else str(cur_values[n]))
                   for n, _, _ in cfg['fields']}
 
@@ -156,23 +163,25 @@ def dict_form(request, dict_name, pk=None):
         for name, label, kind in cfg['fields']:
             values[name] = _convert(kind, request.POST.get(name, ''), label, errors)
         if not errors:
-            if pk:                                 # изменение
+            if pk:  # изменение
                 sets = ', '.join(f'{n} = %s' for n, _, _ in cfg['fields'])
                 with connection.cursor() as cur:
                     cur.execute(f'UPDATE {cfg["table"]} SET {sets} WHERE id = %s',
                                 [values[n] for n, _, _ in cfg['fields']] + [pk])
                 messages.success(request, 'Запись изменена')
-            else:                                  # добавление
+            else:  # добавление
                 cols_sql = ', '.join(n for n, _, _ in cfg['fields'])
                 marks = ', '.join('%s' for _ in cfg['fields'])
                 with connection.cursor() as cur:
-                    cur.execute(f'INSERT INTO {cfg["table"]} ({cols_sql}) VALUES ({marks})',
+                    cur.execute(f'INSERT INTO {cfg["table"]} ({cols_sql}) VALUES ({marks}) RETURNING id',
                                 [values[n] for n, _, _ in cfg['fields']])
+                    cur.fetchone()
                 messages.success(request, 'Запись добавлена')
             return redirect(dict_name)
         for e in errors:
             messages.error(request, e)
 
+    # подготовленные поля для шаблона: (имя, подпись, тип, текущее значение)
     fitems = [(n, l, k, values.get(n, '')) for n, l, k in cfg['fields']]
     return render(request, 'ui/dict_form.html', {
         'cfg': cfg, 'fitems': fitems, 'dict_name': dict_name, 'pk': pk,
@@ -182,7 +191,7 @@ def dict_form(request, dict_name, pk=None):
 @admin_required
 def dict_delete(request, dict_name, pk):
     cfg = DICTS[dict_name]
-    if request.method == 'POST':                   # нажали «Да, удалить»
+    if request.method == 'POST':
         try:
             with connection.cursor() as cur:
                 cur.execute(f'DELETE FROM {cfg["table"]} WHERE id = %s', [pk])
@@ -190,7 +199,8 @@ def dict_delete(request, dict_name, pk):
         except Exception as e:
             messages.error(request, 'Удалить не удалось: ' + str(e).split('\n')[0])
         return redirect(dict_name)
-    with connection.cursor() as cur:               # просмотр перед удалением
+    # подтверждение
+    with connection.cursor() as cur:
         cur.execute(f'SELECT {cfg["search"]} FROM {cfg["table"]} WHERE id = %s', [pk])
         row = cur.fetchone()
     if not row:
@@ -199,7 +209,7 @@ def dict_delete(request, dict_name, pk):
                   {'cfg': cfg, 'pk': pk, 'name': row[0], 'dict_name': dict_name})
 
 
-# ---------- Связь «один ко многим»: гостиница -> номера ----------
+# Сложная форма один ко многим: гостиница -> её номера
 @login_required
 def rooms(request):
     hotels = Hotel.objects.order_by('id')
@@ -221,17 +231,34 @@ def rooms(request):
     })
 
 
-# ---------- Отчёты (5 хранимых функций) ----------
+# Отчёты — вызовы хранимых функций из темы 7
+def _hotels_choices():
+    return Hotel.objects.order_by('name')
+
+
+def _clients_choices(q=''):
+    """Клиенты для выпадающих списков; q — фильтр по фамилии или имени."""
+    qs = Client.objects.order_by('last_name', 'first_name', 'id')
+    if q:
+        qs = qs.filter(Q(last_name__icontains=q) | Q(first_name__icontains=q))
+    return qs[:500]
+
+
+def _categories_choices():
+    return RoomCategory.objects.order_by('id')
+
+
 def _table(headers, rows):
     return {'headers': headers, 'rows': rows}
 
 
 @login_required
 def reports(request):
-    num = request.POST.get('отчёт', '')
+    """Пять отчётов = пять хранимых функций. Выбор отчёта — кнопкой."""
+    num = request.GET.get('отчёт') or request.POST.get('отчёт') or ''
     result, error = None, None
     try:
-        if num == '1':                             # fn_stay_total
+        if num == '1':  # fn_stay_total
             sid = int(request.POST.get('проживание', '0') or 0)
             with connection.cursor() as cur:
                 cur.execute('SELECT * FROM fn_stay_total(%s)', [sid])
@@ -240,44 +267,45 @@ def reports(request):
                 result = _table(['Стоимость проживания', 'Стоимость услуг', 'Итого'], [row])
             else:
                 error = 'Проживание с таким номером не найдено'
-        elif num == '2':                           # fn_hotel_revenue
+        elif num == '2':  # fn_hotel_revenue
             hid = int(request.POST.get('отель', '0') or 0)
             d1, d2 = request.POST.get('с', ''), request.POST.get('по', '')
             with connection.cursor() as cur:
                 cur.execute('SELECT fn_hotel_revenue(%s, %s, %s)', [hid, d1, d2])
                 result = _table(['Выручка за период'], [cur.fetchone()])
-        elif num == '3':                           # fn_client_bookings
+        elif num == '3':  # fn_client_bookings
             cid = int(request.POST.get('клиент', '0') or 0)
             with connection.cursor() as cur:
                 cur.execute('SELECT * FROM fn_client_bookings(%s)', [cid])
                 result = _table(['Номер брони', 'Заезд', 'Выезд', 'Статус', 'Предоплата'],
                                 cur.fetchall())
-        elif num == '4':                           # fn_expensive_stays
+        elif num == '4':  # fn_expensive_stays
             s = request.POST.get('сумма', '0')
             d1, d2 = request.POST.get('с', ''), request.POST.get('по', '')
             with connection.cursor() as cur:
                 cur.execute('SELECT * FROM fn_expensive_stays(%s, %s, %s)', [s, d1, d2])
                 result = _table(['Номер', 'Клиент', 'Гостиница', 'Заезд', 'Ночей', 'Стоимость'],
                                 cur.fetchall())
-        elif num == '5':                           # fn_first_free_room
+        elif num == '5':  # fn_first_free_room
             cat = int(request.POST.get('категория', '0') or 0)
             d1, d2 = request.POST.get('с', ''), request.POST.get('по', '')
             with connection.cursor() as cur:
                 cur.execute('SELECT fn_first_free_room(%s, %s, %s)', [cat, d1, d2])
-                result = _table(['Номер свободного номера'], [cur.fetchone()])
+                row = cur.fetchone()
+            result = _table(['Номер свободного номера'], [row])
     except Exception as e:
         error = str(e).split('\n')[0]
 
+    client_q = request.GET.get('клиент_поиск', '').strip()
     return render(request, 'ui/reports.html', {
-        'num': num, 'result': result, 'error': error,
-        'hotels': Hotel.objects.order_by('name'),
-        'clients': Client.objects.order_by('last_name', 'first_name')[:500],
-        'categories': RoomCategory.objects.order_by('id'),
+        'num': num, 'result': result, 'error': error, 'client_q': client_q,
+        'hotels': _hotels_choices(), 'clients': _clients_choices(client_q),
+        'categories': _categories_choices(),
         'today': date.today().isoformat(),
     })
 
 
-# ---------- Заселение через представление v_stays_manage ----------
+# Ввод данных через представление v_stays_manage
 @login_required
 def stays(request):
     q = request.GET.get('q', '').strip()
@@ -285,7 +313,7 @@ def stays(request):
     if q:
         rows = StaysManage.objects.filter(client_name__icontains=q).order_by('-stay_id')[:50]
 
-    if request.method == 'POST':                   # оформляем заселение
+    if request.method == 'POST':
         try:
             check_in = request.POST.get('заезд', '')
             check_out = request.POST.get('выезд', '')
@@ -294,7 +322,8 @@ def stays(request):
             room_id = int(request.POST.get('номер', '0'))
             guests = int(request.POST.get('гостей', '1'))
             status = request.POST.get('оплата', 'Не оплачено')
-            price = RoomCategory.objects.get(id=category_id).price   # цену берём из базы
+            # цену категории берём из таблицы — в форме её вводить не нужно
+            price = RoomCategory.objects.get(id=category_id).price
             with connection.cursor() as cur:
                 cur.execute("""
                     INSERT INTO v_stays_manage
@@ -308,10 +337,8 @@ def stays(request):
         return redirect('stays')
 
     return render(request, 'ui/stays.html', {
-        'rows': rows, 'q': q,
-        'clients': Client.objects.order_by('last_name', 'first_name')[:500],
-        'categories': RoomCategory.objects.order_by('id'),
-        'rooms': Room.objects.order_by('id'),
+        'rows': rows, 'q': q, 'clients': _clients_choices(q),
+        'categories': _categories_choices(), 'rooms': Room.objects.order_by('id'),
         'today': date.today().isoformat(),
     })
 
@@ -351,7 +378,7 @@ def stay_delete(request, booking_id):
     return redirect('stays')
 
 
-# ---------- Поиск по соединению таблиц ----------
+# Поиск по соединению таблиц (защищён от SQL-инъекций)
 @login_required
 def search(request):
     q = request.GET.get('q', '').strip()
