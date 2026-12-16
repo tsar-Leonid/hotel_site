@@ -5,6 +5,20 @@
 одна операция создаёт и бронь, и проживание (работают триггеры базы).</p>
 
 <h3>Оформить заселение</h3>
+<form method="get" style="margin-bottom:4px">
+    <input type="hidden" name="отель" value="{{ hotel_id|default:'' }}">
+    <label>Найти клиента в списке (фамилия или имя)</label>
+    <input name="клиент_поиск" value="{{ client_q }}" placeholder="Фамилия или имя клиента">
+    <button class="кнопка серая" type="submit">Фильтровать список</button>
+</form>
+<form method="get" style="margin-bottom:4px">
+    <input type="hidden" name="клиент_поиск" value="{{ client_q }}">
+    <label>Гостиница (для списка номеров)</label>
+    <select name="отель">
+        {% for h in hotels %}<option value="{{ h.id }}" {% if h.id == hotel_id %}selected{% endif %}>{{ h.name }}</option>{% endfor %}
+    </select>
+    <button class="кнопка серая" type="submit">Показать номера гостиницы</button>
+</form>
 <form method="post">
     {% csrf_token %}
     <label>Клиент</label>

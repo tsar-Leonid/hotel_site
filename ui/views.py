@@ -237,10 +237,18 @@ def _hotels_choices():
 
 
 def _clients_choices(q=''):
-    """Клиенты для выпадающих списков; q — фильтр по фамилии или имени."""
+    """Клиенты для выпадающих списков; q — слова: ФИО и/или фрагмент телефона."""
     qs = Client.objects.order_by('last_name', 'first_name', 'id')
-    if q:
-        qs = qs.filter(Q(last_name__icontains=q) | Q(first_name__icontains=q))
+    words = q.split()                       # 'Смирнов 192' -> ['Смирнов', '192']
+    if words:
+        # каждое слово должно найтись хотя бы в одном из полей (И по словам, ИЛИ по полям)
+        from functools import reduce
+        import operator
+        conditions = []
+        for w in words:
+            conditions.append(Q(last_name__icontains=w) | Q(first_name__icontains=w)
+                              | Q(phone__icontains=w) | Q(email__icontains=w))
+        qs = qs.filter(reduce(operator.and_, conditions))
     return qs[:500]
 
 
@@ -313,6 +321,16 @@ def stays(request):
     if q:
         rows = StaysManage.objects.filter(client_name__icontains=q).order_by('-stay_id')[:50]
 
+    # каскад: выбранная гостиница -> список показывает только её номера
+    hotel_id = request.GET.get('отель') or ''
+    rooms = Room.objects.order_by('id')
+    if hotel_id:
+        rooms = rooms.filter(hotel_id=int(hotel_id))
+    hotels = Hotel.objects.order_by('name')
+
+    # фильтр списка клиентов — свой параметр, независим от таблицы снизу
+    client_q = request.GET.get('клиент_поиск', '').strip()
+
     if request.method == 'POST':
         try:
             check_in = request.POST.get('заезд', '')
@@ -337,8 +355,10 @@ def stays(request):
         return redirect('stays')
 
     return render(request, 'ui/stays.html', {
-        'rows': rows, 'q': q, 'clients': _clients_choices(q),
-        'categories': _categories_choices(), 'rooms': Room.objects.order_by('id'),
+        'rows': rows, 'q': q, 'clients': _clients_choices(client_q),
+        'client_q': client_q,
+        'categories': _categories_choices(), 'rooms': rooms,
+        'hotels': hotels, 'hotel_id': int(hotel_id) if hotel_id else None,
         'today': date.today().isoformat(),
     })
 
@@ -384,9 +404,17 @@ def search(request):
     q = request.GET.get('q', '').strip()
     rows = []
     if q:
-        like = '%' + q + '%'
+        # поиск по словам: 'Смирнов 817' -> ['Смирнов', '817'];
+        # каждое слово должно найтись хотя бы в одном из полей клиента
+        conditions, params = [], []
+        for w in q.split():
+            w_like = '%' + w + '%'
+            conditions.append("(c.last_name ILIKE %s OR c.first_name ILIKE %s "
+                              "OR c.phone ILIKE %s OR c.email ILIKE %s)")
+            params += [w_like, w_like, w_like, w_like]
+        where = ' AND '.join(conditions)   # только заполнители %s, ввод — параметрами
         with connection.cursor() as cur:
-            cur.execute("""
+            cur.execute(f"""
                 SELECT c.last_name || ' ' || c.first_name, b.id, b.status, b.check_in,
                        b.check_out, r.room_number, h.name, s.total_cost
                 FROM clients c
@@ -394,10 +422,10 @@ def search(request):
                 LEFT JOIN stays s ON s.booking_id = b.id
                 LEFT JOIN rooms r ON r.id = s.room_id
                 LEFT JOIN hotels h ON h.id = r.hotel_id
-                WHERE c.last_name ILIKE %s OR c.first_name ILIKE %s
-                   OR c.phone ILIKE %s OR c.email ILIKE %s
+                WHERE {where}
                 ORDER BY b.check_in DESC
                 LIMIT 100
-            """, [like, like, like, like])
+            """, params)
             rows = cur.fetchall()
     return render(request, 'ui/search.html', {'q': q, 'rows': rows})
+
