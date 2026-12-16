@@ -208,7 +208,7 @@ def dict_delete(request, dict_name, pk):
         return redirect(dict_name)
     # подтверждение
     with connection.cursor() as cur:
-        cur.execute(f'SELECT {cfg["search"]} FROM {cfg["table"]} WHERE id = %s', [pk])
+        cur.execute(f'SELECT {cfg["search_fields"][0]} FROM {cfg["table"]} WHERE id = %s', [pk])
         row = cur.fetchone()
     if not row:
         return redirect(dict_name)
@@ -324,13 +324,14 @@ def reports(request):
 @login_required
 def stays(request):
     q = request.GET.get('q', '').strip()
-    rows = StaysManage.objects.order_by('-stay_id')[:50]
+    rows = StaysManage.objects.order_by('-stay_id')
     if q:
         # поиск по словам: каждое слово должно найтись в ФИО клиента или номере комнаты
+        # (срез [:50] делается ПОСЛЕ фильтров — Django запрещает фильтровать срез)
         for w in q.split():
             rows = rows.filter(Q(client_name__icontains=w)
                              | Q(room_number__icontains=w))
-        rows = rows.order_by('-stay_id')[:50]
+    rows = rows[:50]
 
     # каскад: гостиница + категория -> список показывает только подходящие номера
     hotel_id = request.GET.get('отель') or ''
@@ -346,6 +347,12 @@ def stays(request):
     client_q = request.GET.get('клиент_поиск', '').strip()
     # выбранный клиент: сохраняется при перезагрузке страницы фильтрами
     selected_client = request.GET.get('клиент', '').strip()
+    # если выбранного клиента нет в отфильтрованном списке — добавляем его первым,
+    # чтобы выбор никогда не «терялся» при перезагрузке страницы
+    clients = list(_clients_choices(client_q))
+    if selected_client and not any(str(c.id) == selected_client for c in clients):
+        chosen = Client.objects.get(id=int(selected_client))
+        clients = [chosen] + clients
 
     if request.method == 'POST':
         try:
@@ -375,7 +382,7 @@ def stays(request):
         return redirect('stays')
 
     return render(request, 'ui/stays.html', {
-        'rows': rows, 'q': q, 'clients': _clients_choices(client_q),
+        'rows': rows, 'q': q, 'clients': clients,
         'client_q': client_q, 'selected_client': selected_client,
         'categories': _categories_choices(), 'rooms': rooms,
         'hotels': hotels, 'hotel_id': int(hotel_id) if hotel_id else None,
