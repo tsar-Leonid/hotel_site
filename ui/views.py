@@ -11,6 +11,9 @@ from django.db.models import Q
 from django.shortcuts import render, redirect
 from decimal import Decimal, InvalidOperation
 from datetime import date, datetime
+from functools import reduce
+import operator
+
 
 from .models import Hotel, RoomCategory, Service, Client, Room, StaysManage
 
@@ -57,7 +60,7 @@ DICTS = {
                    ('phone', 'Телефон', 'text'), ('stars', 'Звёзды', 'int'),
                    ('floors', 'Этажей', 'int')],
         'user_fields': ['name', 'stars'],          # что видит обычный пользователь
-        'search': 'name',
+        'search_fields': ['name'],
     },
     'categories': {
         'title': 'Категории номеров',
@@ -65,14 +68,14 @@ DICTS = {
         'fields': [('name', 'Название', 'text'), ('description', 'Описание', 'text'),
                    ('price', 'Цена за ночь', 'decimal')],
         'user_fields': ['name', 'price'],
-        'search': 'name',
+        'search_fields': ['name'],
     },
     'services': {
         'title': 'Услуги',
         'table': 'services',
         'fields': [('name', 'Название', 'text'), ('price', 'Цена', 'decimal')],
         'user_fields': ['name', 'price'],
-        'search': 'name',
+        'search_fields': ['name'],
     },
     'clients': {
         'title': 'Клиенты',
@@ -81,9 +84,10 @@ DICTS = {
                    ('middle_name', 'Отчество', 'text'), ('birth_date', 'Дата рождения', 'date'),
                    ('phone', 'Телефон', 'text'), ('email', 'Почта', 'text')],
         'user_fields': ['last_name', 'first_name', 'phone'],
-        'search': 'last_name',
+        'search_fields': ['last_name', 'first_name', 'phone', 'email'],
     },
 }
+
 
 
 def _dict_cols(cfg, is_admin):
@@ -101,10 +105,12 @@ def dict_list(request, dict_name):
     with connection.cursor() as cur:
         if q:
             like = '%' + q + '%'
-            cur.execute(f"SELECT id, {cfg['search']} FROM {cfg['table']} "
-                        f"WHERE {cfg['search']}::text ILIKE %s ORDER BY id LIMIT 200", [like])
+            conds = ' OR '.join(f"{col}::text ILIKE %s" for col in cfg['search_fields'])
+            cur.execute(f"SELECT id, {cfg['search_fields'][0]} FROM {cfg['table']} "
+                        f"WHERE {conds} ORDER BY id LIMIT 200",
+                        [like] * len(cfg['search_fields']))
         else:
-            cur.execute(f"SELECT id, {cfg['search']} FROM {cfg['table']} ORDER BY id LIMIT 200")
+            cur.execute(f"SELECT id, {cfg['search_fields'][0]} FROM {cfg['table']} ORDER BY id LIMIT 200")
         ids = [(r[0], r[1]) for r in cur.fetchall()]
     # строки готовим к выводу: заранее собираем видимые ячейки
     model = {'hotels': Hotel, 'categories': RoomCategory,
@@ -120,6 +126,7 @@ def dict_list(request, dict_name):
         'cfg': cfg, 'cols': cols, 'rows': rows, 'dict_name': dict_name,
         'q': q, 'can_edit': request.user.is_staff,
     })
+
 
 
 def _convert(kind, value, label, errors):
@@ -319,13 +326,20 @@ def stays(request):
     q = request.GET.get('q', '').strip()
     rows = StaysManage.objects.order_by('-stay_id')[:50]
     if q:
-        rows = StaysManage.objects.filter(client_name__icontains=q).order_by('-stay_id')[:50]
+        # поиск по словам: каждое слово должно найтись в ФИО клиента или номере комнаты
+        for w in q.split():
+            rows = rows.filter(Q(client_name__icontains=w)
+                             | Q(room_number__icontains=w))
+        rows = rows.order_by('-stay_id')[:50]
 
-    # каскад: выбранная гостиница -> список показывает только её номера
+    # каскад: гостиница + категория -> список показывает только подходящие номера
     hotel_id = request.GET.get('отель') or ''
+    cat_filter = request.GET.get('категория') or ''
     rooms = Room.objects.order_by('id')
     if hotel_id:
         rooms = rooms.filter(hotel_id=int(hotel_id))
+    if cat_filter:
+        rooms = rooms.filter(category_id=int(cat_filter))
     hotels = Hotel.objects.order_by('name')
 
     # фильтр списка клиентов — свой параметр, независим от таблицы снизу
@@ -342,6 +356,10 @@ def stays(request):
             status = request.POST.get('оплата', 'Не оплачено')
             # цену категории берём из таблицы — в форме её вводить не нужно
             price = RoomCategory.objects.get(id=category_id).price
+            # проверка соответствия: номер должен относиться к выбранной категории
+            room = Room.objects.get(id=room_id)
+            if str(room.category_id) != str(category_id):
+                raise ValueError('Выбранный номер не относится к выбранной категории')
             with connection.cursor() as cur:
                 cur.execute("""
                     INSERT INTO v_stays_manage
@@ -359,8 +377,10 @@ def stays(request):
         'client_q': client_q,
         'categories': _categories_choices(), 'rooms': rooms,
         'hotels': hotels, 'hotel_id': int(hotel_id) if hotel_id else None,
+        'cat_filter': int(cat_filter) if cat_filter else None,
         'today': date.today().isoformat(),
     })
+
 
 
 @login_required
