@@ -6,13 +6,16 @@
 
 <h3>Оформить заселение</h3>
 <form method="get" style="margin-bottom:4px">
-    <input type="hidden" name="клиент_поиск" value="{{ client_q }}">
+    <input type="hidden" name="отель" value="{{ hotel_id|default:'' }}">
+    <input type="hidden" name="категория" value="{{ cat_filter|default:'' }}">
+    <input type="hidden" name="клиент" value="{{ selected_client }}">
     <label>Найти клиента в списке (фамилия или имя)</label>
     <input name="клиент_поиск" value="{{ client_q }}" placeholder="Фамилия или имя клиента">
     <button class="кнопка серая" type="submit">Фильтровать список</button>
 </form>
 <form method="get" style="margin-bottom:4px">
     <input type="hidden" name="клиент_поиск" value="{{ client_q }}">
+    <input type="hidden" name="клиент" value="{{ selected_client }}">
     <label>Гостиница</label>
     <select name="отель">
         {% for h in hotels %}<option value="{{ h.id }}" {% if h.id == hotel_id %}selected{% endif %}>{{ h.name }}</option>{% endfor %}
@@ -27,7 +30,7 @@
 <form method="post">
     {% csrf_token %}
     <label>Клиент</label>
-    <select name="клиент">{% for c in clients %}<option value="{{ c.id }}">{{ c.last_name }} {{ c.first_name }}</option>{% endfor %}</select>
+    <select name="клиент">{% for c in clients %}<option value="{{ c.id }}" {% if c.id|stringformat:"s" == selected_client %}selected{% endif %}>{{ c.last_name }} {{ c.first_name }}</option>{% endfor %}</select>
     <label>Категория номера</label>
     <select name="категория">{% for c in categories %}<option value="{{ c.id }}">{{ c.name }} ({{ c.price }} руб.)</option>{% endfor %}</select>
     <label>Номер</label>
@@ -43,6 +46,10 @@
 
 <h3>Текущие проживания (последние 50)</h3>
 <form method="get" style="margin-top:8px">
+    <input type="hidden" name="клиент_поиск" value="{{ client_q }}">
+    <input type="hidden" name="клиент" value="{{ selected_client }}">
+    <input type="hidden" name="отель" value="{{ hotel_id|default:'' }}">
+    <input type="hidden" name="категория" value="{{ cat_filter|default:'' }}">
     <input name="q" value="{{ q }}" placeholder="Поиск по фамилии клиента">
     <button class="кнопка серая" type="submit">Найти</button>
 </form>

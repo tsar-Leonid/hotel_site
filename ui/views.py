@@ -344,6 +344,8 @@ def stays(request):
 
     # фильтр списка клиентов — свой параметр, независим от таблицы снизу
     client_q = request.GET.get('клиент_поиск', '').strip()
+    # выбранный клиент: сохраняется при перезагрузке страницы фильтрами
+    selected_client = request.GET.get('клиент', '').strip()
 
     if request.method == 'POST':
         try:
@@ -374,7 +376,7 @@ def stays(request):
 
     return render(request, 'ui/stays.html', {
         'rows': rows, 'q': q, 'clients': _clients_choices(client_q),
-        'client_q': client_q,
+        'client_q': client_q, 'selected_client': selected_client,
         'categories': _categories_choices(), 'rooms': rooms,
         'hotels': hotels, 'hotel_id': int(hotel_id) if hotel_id else None,
         'cat_filter': int(cat_filter) if cat_filter else None,
